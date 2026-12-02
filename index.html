@@ -2825,7 +2825,8 @@ function start(kind, idx){
   } else if (kind === "drill"){
     const g = GRAMMAR[idx];
     sec = {id: "drill-" + g.id, stop: g.title, drill: g, title: "Grammatik üben: " + g.title, grammar: g.title, vocab: g.weeks};
-    items = arrange(sampleByLevel(drillPool(g), 3));
+    /* A section with its own items is a mock exam: every item, in sheet order. */
+    items = g.items ? g.items : arrange(sampleByLevel(drillPool(g), 3));
   } else if (kind === "cards"){
     sec = Object.assign({}, stops[idx], {id: stops[idx].id + "-cards", cards: true, title: stops[idx].stop + ": Karteikarten"});
     const hd = stops[idx].wordsHead || ["Deutsch", "English"];
@@ -3411,7 +3412,82 @@ document.addEventListener("keydown", e => {
    One section per grammar topic, weeks 1 to 10. "stops" lists the
    stations whose grammar items feed the section's practice round.
    ===================================================================== */
+/* Petra's practice sheet "Repetition Hispeed A1" (Moodle, weeks 10 and 11).
+   Sentences and answers are hers. The round plays every item in sheet order. */
+const PROBE_ITEMS = [
+  /* 1. Wie heisst das Verb? */
+  {t:"gap",lv:3,d:2,k:"gv",q:"Wie heisst das Verb? er ___ · er ___ · er ___",hints:["to be called","to interrupt","to stop / hold"],a:[["heisst"],["unterbricht"],["hält"]],why:"heissen is regular. unterbrechen: e → i. halten: a → ä, and no extra ending after the t."},
+  {t:"gap",lv:3,d:1,k:"gv",q:"Wie heisst das Verb? er ___ · er ___ · er ___",hints:["to do","to learn","to sleep"],a:[["macht","tut"],["lernt"],["schläft"]],why:"machen and lernen are regular. schlafen: a → ä."},
+  {t:"gap",lv:3,d:2,k:"gv",q:"Wie heisst das Verb? er ___ · es ___ · er ___",hints:["to walk","to cost","to read"],a:[["läuft"],["kostet"],["liest"]],why:"laufen: a → ä. kosten: the stem ends in -t, so -et. lesen: e → ie."},
+  {t:"gap",lv:3,d:2,k:"gv",q:"Wie heisst das Verb? er ___ · er ___ · er ___",hints:["to help","to meet","to come"],a:[["hilft"],["trifft"],["kommt"]],why:"helfen and treffen: e → i. kommen is regular in the present."},
+  {t:"gap",lv:3,d:2,k:"gv",q:"Wie heisst das Verb? er ___ · er ___ · er ___",hints:["to find","to speak","to work"],a:[["findet"],["spricht"],["arbeitet"]],why:"finden and arbeiten take the extra -e-. sprechen: e → i."},
+  {t:"gap",lv:3,d:2,k:"gv",q:"Wie heisst das Verb? er ___ · er ___ · er ___",hints:["to take","to begin","to drive"],a:[["nimmt"],["beginnt"],["fährt"]],why:"nehmen is special: er nimmt. beginnen is regular. fahren: a → ä."},
+  {t:"gap",lv:3,d:2,k:"gv",q:"Wie heisst das Verb? er ___ · er ___ · er ___",hints:["to wait","to live","to breakfast"],a:[["wartet"],["lebt","wohnt"],["frühstückt"]],why:"warten takes the extra -e-. Petra's answer for to live is lebt. frühstücken is one verb."},
+  {t:"gap",lv:3,d:2,k:"gv",q:"Wie heisst das Verb? er ___ · er ___ · er ___",hints:["to tell","to eat","to carry"],a:[["erzählt"],["isst"],["trägt"]],why:"erzählen is regular. essen: e → i, er isst. tragen: a → ä."},
+  {t:"gap",lv:3,d:2,k:"gv",q:"Wie heisst das Verb? er ___ · er ___ · er ___",hints:["to see","to fall","to cook"],a:[["sieht"],["fällt"],["kocht"]],why:"sehen: e → ie. fallen: a → ä. kochen is regular."},
+  {t:"gap",lv:3,d:3,k:"gv",q:"Wie heisst das Verb? er ___ · er ___ · er ___",hints:["to contradict","to give","to pay"],a:[["widerspricht"],["gibt"],["zahlt","bezahlt"]],why:"widersprechen and geben: e → i. Petra's answer for to pay is zahlt."},
+  {t:"gap",lv:3,d:3,k:"gv",q:"Wie heisst das Verb? er ___ · er ___ · er ___",hints:["to breath","to throw","to forget"],a:[["atmet"],["wirft"],["vergisst"]],why:"atmen takes the extra -e-. werfen and vergessen: e → i."},
+  /* 2. Wie heisst die Frage? */
+  {t:"write",lv:4,d:1,k:"g",q:"Wie heisst die Frage?",prompt:"Ich heisse Marta.",a:["Wie heisst du?"],why:"Question word, verb, then du."},
+  {t:"write",lv:4,d:2,k:"g",q:"Wie heisst die Frage?",prompt:"Ich bin 1994 geboren.",a:["Wann bist du geboren?"],why:"A year answers wann. bin becomes bist, and geboren stays at the end."},
+  {t:"write",lv:4,d:1,k:"g",q:"Wie heisst die Frage?",prompt:"Ich komme aus Bern.",a:["Woher kommst du?"],why:"aus + place answers woher."},
+  {t:"write",lv:4,d:1,k:"g",q:"Wie heisst die Frage?",prompt:"Ich wohne in Zürich.",a:["Wo wohnst du?"],why:"in + place answers wo."},
+  {t:"write",lv:4,d:2,k:"g",q:"Wie heisst die Frage?",prompt:"Ich studiere seit 3 Jahren.",a:["Seit wann studierst du?","Wie lange studierst du schon?"],why:"seit + time answers seit wann."},
+  {t:"write",lv:4,d:2,k:"g",q:"Wie heisst die Frage?",prompt:"Ich fahre nach Zürich.",a:["Wohin fährst du?"],why:"nach + place answers wohin. fahren changes its vowel for du: fährst."},
+  /* 3. im-am-um */
+  {t:"gap",lv:3,d:1,k:"g",q:"im, am oder um? ___ Montag · ___ 8 Uhr · ___ Februar · ___ Herbst · ___ Morgen · ___ Mitternacht",a:[["am"],["um"],["im"],["im"],["am"],["um"]],why:"am with days and parts of the day, um with clock time and Mitternacht, im with months and seasons."},
+  /* 4. Schreib die Sätze mit Akkusativ */
+  {t:"write",lv:4,d:1,k:"g",q:"Schreib den Satz mit Akkusativ.",prompt:"kaufen / ich / Bluse (f)",a:["Ich kaufe eine Bluse.","Ich kaufe die Bluse."],why:"Feminine stays the same in the accusative: eine, die."},
+  {t:"write",lv:4,d:2,k:"g",q:"Schreib den Satz mit Akkusativ.",prompt:"trinken / du / Kaffee (m)",a:["Du trinkst einen Kaffee.","Du trinkst den Kaffee."],why:"Masculine changes: ein → einen, der → den."},
+  {t:"write",lv:4,d:1,k:"g",q:"Schreib den Satz mit Akkusativ.",prompt:"zahlen / wir / Dessert (n)",a:["Wir zahlen das Dessert.","Wir zahlen ein Dessert."],why:"Neuter stays the same in the accusative: das, ein."},
+  {t:"write",lv:4,d:2,k:"g",q:"Schreib den Satz mit Akkusativ.",prompt:"essen / er / Pommes frites (pl)",a:["Er isst die Pommes frites.","Er isst Pommes frites."],why:"essen: er isst. The plural is die, or no article at all."},
+  {t:"write",lv:4,d:3,k:"g",q:"Schreib den Satz mit Akkusativ.",prompt:"nehmen / du / Menü 1 (n)?",a:["Nimmst du das Menü 1?"],why:"A yes/no question starts with the verb. nehmen: du nimmst."},
+  {t:"write",lv:4,d:2,k:"g",q:"Schreib den Satz mit Akkusativ.",prompt:"bestellen / wir / Fisch (m)",a:["Wir bestellen den Fisch.","Wir bestellen einen Fisch."],why:"Masculine changes: der → den, ein → einen."},
+  /* 5. haben oder sein im Präteritum */
+  {t:"gap",lv:3,d:2,k:"g",q:"Sie ___ viel Arbeit am Wochenende. Du ___ keine Zeit gestern. Ihr ___ letzte Woche in Berlin.",hints:["pl · haben / sein","haben / sein","haben / sein"],a:[["hatten"],["hattest"],["wart"]],why:"Arbeit and Zeit are nouns you have, so hatte. In Berlin is a place, so war: ihr wart."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Der Film ___ gut. Gestern ___ ich im Kino.",hints:["haben / sein","haben / sein"],a:[["war"],["war"]],why:"An adjective and a place both take war. ich and er have no ending."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Wir ___ bei unseren Freunden. Er ___ am Wochenende viel Spass.",hints:["haben / sein","haben / sein"],a:[["waren"],["hatte"]],why:"Bei Freunden is a place: waren. Spass is a noun you have: er hatte."},
+  /* 6. Schreib einen Satz mit Modalverb */
+  {t:"write",lv:4,d:3,k:"g",ctx:"Es regnet.",q:"Was machst du jetzt? Schreib einen Satz mit Modalverb.",prompt:"Ich / einen Regenschirm / müssen / mitnehmen",a:["Ich muss einen Regenschirm mitnehmen."],why:"The modal verb is on position 2. mitnehmen stays in one piece at the end."},
+  {t:"write",lv:4,d:2,k:"g",ctx:"Du hast einen Führerschein.",q:"Was machst du jetzt? Schreib einen Satz mit Modalverb.",prompt:"Du / Auto fahren / dürfen",a:["Du darfst Auto fahren."],why:"dürfen: du darfst. The infinitive fahren goes to the end."},
+  {t:"write",lv:4,d:2,k:"g",ctx:"Es ist Freitag.",q:"Was machst du jetzt? Schreib einen Satz mit Modalverb.",prompt:"Er / Freunde / wollen / besuchen",a:["Er will Freunde besuchen."],why:"wollen: er will, with no -t."},
+  {t:"write",lv:4,d:2,k:"g",ctx:"Du hast ein Problem.",q:"Was machst du jetzt? Schreib einen Satz mit Modalverb.",prompt:"Ich / dir / sollen / helfen?",a:["Soll ich dir helfen?"],why:"A question starts with the modal verb."},
+  /* 7. Perfektformen */
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. aufhören: er ___ · einschlafen: er ___ · beginnen: er ___",a:[["hat aufgehört"],["ist eingeschlafen"],["hat begonnen"]],why:"Separable verbs put ge in the middle. einschlafen is a change of state, so ist. be- takes no ge."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. telefonieren: er ___ · treffen: er ___ · machen: er ___",a:[["hat telefoniert"],["hat getroffen"],["hat gemacht"]],why:"-ieren takes no ge. treffen is irregular: getroffen."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. aufstehen: er ___ · hören: er ___ · antworten: er ___",a:[["ist aufgestanden"],["hat gehört"],["hat geantwortet"]],why:"aufstehen is a change of state, so ist. antworten takes ge…et."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. sehen: er ___ · lesen: er ___ · duschen: er ___",a:[["hat gesehen"],["hat gelesen"],["hat geduscht"]],why:"sehen and lesen are irregular with ge…en. duschen is regular."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. kaufen: er ___ · trinken: er ___ · fernsehen: er ___",a:[["hat gekauft"],["hat getrunken"],["hat ferngesehen"]],why:"trinken changes its vowel: getrunken. fernsehen is separable: fern-ge-sehen."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. lernen: er ___ · finden: er ___ · verstehen: er ___",a:[["hat gelernt"],["hat gefunden"],["hat verstanden"]],why:"finden changes its vowel: gefunden. ver- takes no ge."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. nehmen: er ___ · kochen: er ___ · sprechen: er ___",a:[["hat genommen"],["hat gekocht"],["hat gesprochen"]],why:"nehmen and sprechen are irregular: genommen, gesprochen."},
+  {t:"gap",lv:3,d:1,k:"g",q:"Perfekt mit hat oder ist. träumen: er ___ · lachen: er ___ · fragen: er ___",a:[["hat geträumt"],["hat gelacht"],["hat gefragt"]],why:"All three are regular: ge…t."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. kommen: er ___ · anfangen: er ___ · studieren: er ___",a:[["ist gekommen"],["hat angefangen"],["hat studiert"]],why:"kommen is movement, so ist. anfangen is separable. -ieren takes no ge."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. gehen: er ___ · vergessen: er ___ · arbeiten: er ___",a:[["ist gegangen"],["hat vergessen"],["hat gearbeitet"]],why:"gehen is movement, so ist. ver- takes no ge. arbeiten takes ge…et."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. essen: er ___ · bekommen: er ___ · anrufen: er ___",a:[["hat gegessen"],["hat bekommen"],["hat angerufen"]],why:"essen: gegessen. be- takes no ge. anrufen is separable: an-ge-rufen."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. fliegen: er ___ · erzählen: er ___ · fahren: er ___",a:[["ist geflogen"],["hat erzählt"],["ist gefahren"]],why:"fliegen and fahren are movement, so ist. er- takes no ge."},
+  {t:"gap",lv:3,d:2,k:"g",q:"Perfekt mit hat oder ist. putzen: er ___ · besuchen: er ___ · einkaufen: er ___ · aufmachen: er ___",a:[["hat geputzt"],["hat besucht"],["hat eingekauft"],["hat aufgemacht"]],why:"be- takes no ge. The separable verbs put ge in the middle."},
+  /* Petra's exam list on Moodle adds this task. It is not on the sheet. */
+  {t:"open",lv:5,d:3,k:"g",q:"The exam also asks for eight verbs of your own choice in the Perfekt. Write eight, one per line, with hat or ist.",model:"er hat gegessen\ner hat getrunken\ner hat geschrieben\ner hat gearbeitet\ner ist gegangen\ner ist gefahren\ner ist geblieben\ner ist aufgestanden",checks:[{"need":"\\b(hat|ist|habe|bin) [a-z]+(t|en)\\b","min":8,"label":"Eight Perfekt forms with hat or ist"},{"need":"\\b(ist|bin) [a-z]+(t|en)\\b","label":"At least one verb with sein"}]}
+];
+
 const GRAMMAR = [
+{
+  id:"probe", title:"Probeprüfung: Petras Repetition", weeks:"alle 7 Prüfungsaufgaben",
+  stops:[], items: PROBE_ITEMS,
+  html:`
+    <p>Petra's practice sheet for the grammar exam, block by block and in her order. Her list of what the exam asks:</p>
+    <ol>
+      <li>Fill in regular or irregular verbs in the present tense in a text. The verbs are given.</li>
+      <li>Fill in im, am or um in some sentences.</li>
+      <li>Write questions like in the example: Ich heisse Anna. Wie heisst du?</li>
+      <li>Write sentences with accusative objects. She gives m/f/n/pl.</li>
+      <li>Fill in haben or sein in the Präteritum in a dialog.</li>
+      <li>Write sentences with modal verbs. The words and the modal verbs are given.</li>
+      <li>Write the Perfekt in some sentences where the verbs are given, then eight more verbs of your own choice.</li>
+    </ol>
+    <h4>Typische Fehler</h4>
+    <ul><li>✗ er kannt → ✓ er kann</li><li>✗ hat gefinden → ✓ hat gefunden</li><li>✗ ihr hatten → ✓ ihr hattet</li><li>✗ am Mitternacht → ✓ um Mitternacht</li></ul>`
+},
 {
   id:"praesens", title:"Verben im Präsens", weeks:"Wochen 1 to 4",
   stops:["w1-verben","w3-unregel","seinhaben","w4-gern"],
@@ -3846,6 +3922,7 @@ function findStop(id){
   return null;
 }
 function drillPool(g){
+  if (g.items) return g.items;
   const pool = [];
   g.stops.forEach(id => { const s = findStop(id); if (s) s.items.forEach(it => { if (it.k.includes("g")) pool.push(Object.assign({src: s.stop}, it)); }); });
   return pool;
@@ -3873,7 +3950,7 @@ function renderGram(){
       h("summary", {}, h("span", {class: "gl"}, String.fromCharCode(65 + i)), h("span", {}, g.title), h("small", {}, g.weeks)),
       h("div", {class: "gbody"},
         h("div", {html: g.html}),
-        n ? h("div", {class: "actions"}, h("button", {class: "btn", type: "button", onclick: () => start("drill", i)}, `Üben: Fragen aus ${g.stops.length} Stationen`)) : null)));
+        n ? h("div", {class: "actions"}, h("button", {class: "btn", type: "button", onclick: () => start("drill", i)}, g.items ? `Probeprüfung starten: ${n} Fragen` : `Üben: Fragen aus ${g.stops.length} Stationen`)) : null)));
   });
   stage.append(box);
   const ref = document.getElementById("ref");
